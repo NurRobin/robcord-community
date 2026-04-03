@@ -1,0 +1,63 @@
+# Robcord Workspace + SFU — connects to an external Zentrale
+#
+# Usage:
+#   1. Copy .env.example to .env and fill in values
+#   2. Set ZENTRALE_URL to your Zentrale instance
+#   3. docker compose -f compose.workspace.yml up -d
+
+services:
+  workspace:
+    image: ghcr.io/nurrobin/robcord-workspace:${ROBCORD_VERSION:-latest}
+    ports:
+      - "${WORKSPACE_PORT:-7610}:7610"
+    volumes:
+      - workspace_data:/data
+    environment:
+      WORKSPACE_ADMIN_PASSWORD: ${WORKSPACE_ADMIN_PASSWORD}
+      WORKSPACE_PORT: "7610"
+      WORKSPACE_DATA_DIR: /data
+      ZENTRALE_URL: ${ZENTRALE_URL}
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:7610/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      livekit:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - robcord
+
+  livekit:
+    image: ${LIVEKIT_IMAGE:-livekit/livekit-server:v1.8.3}
+    ports:
+      - "${LIVEKIT_HTTP_PORT:-7880}:7880"
+      - "${LIVEKIT_RTC_TCP_PORT:-7881}:7881"
+      - "3478:3478/udp"
+      - "50000-50100:50000-50100/udp"
+    command: >
+      --config /etc/livekit.yaml
+      --bind 0.0.0.0
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:7880"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - robcord
+
+volumes:
+  workspace_data:
+
+networks:
+  robcord:
+    driver: bridge

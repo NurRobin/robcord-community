@@ -1,0 +1,88 @@
+# Robcord Full Stack — Zentrale + Workspace + LiveKit SFU
+#
+# Usage:
+#   1. Copy .env.example to .env and fill in values (or run ./setup.sh)
+#   2. docker compose up -d
+#   3. Open http://localhost:7601 in your browser
+#
+# See https://robcord.de for documentation.
+
+services:
+  zentrale:
+    image: ghcr.io/nurrobin/robcord-zentrale:${ROBCORD_VERSION:-latest}
+    ports:
+      - "${ZENTRALE_API_PORT:-7600}:7600"
+      - "${ZENTRALE_UI_PORT:-7601}:7601"
+      - "${ZENTRALE_GRPC_PORT:-7605}:7605"
+    volumes:
+      - zentrale_data:/data
+    environment:
+      ZENTRALE_JWT_SECRET: ${ZENTRALE_JWT_SECRET}
+      ZENTRALE_API_PORT: "7600"
+      ZENTRALE_UI_PORT: "7601"
+      ZENTRALE_GRPC_PORT: "7605"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:7600/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - robcord
+
+  workspace:
+    image: ghcr.io/nurrobin/robcord-workspace:${ROBCORD_VERSION:-latest}
+    ports:
+      - "${WORKSPACE_PORT:-7610}:7610"
+    volumes:
+      - workspace_data:/data
+    environment:
+      WORKSPACE_ADMIN_PASSWORD: ${WORKSPACE_ADMIN_PASSWORD}
+      WORKSPACE_PORT: "7610"
+      WORKSPACE_DATA_DIR: /data
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:7610/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      livekit:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - robcord
+
+  livekit:
+    image: ${LIVEKIT_IMAGE:-livekit/livekit-server:v1.8.3}
+    ports:
+      - "${LIVEKIT_HTTP_PORT:-7880}:7880"
+      - "${LIVEKIT_RTC_TCP_PORT:-7881}:7881"
+      - "3478:3478/udp"
+      - "50000-50100:50000-50100/udp"
+    command: >
+      --config /etc/livekit.yaml
+      --bind 0.0.0.0
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:7880"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - robcord
+
+volumes:
+  zentrale_data:
+  workspace_data:
+
+networks:
+  robcord:
+    driver: bridge

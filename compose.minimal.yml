@@ -1,0 +1,32 @@
+# Robcord Workspace Only — external Zentrale + external SFU
+#
+# Usage:
+#   1. Copy .env.example to .env and fill in values
+#   2. Set ZENTRALE_URL and LIVEKIT_URL to your external services
+#   3. docker compose -f compose.minimal.yml up -d
+
+services:
+  workspace:
+    image: ghcr.io/nurrobin/robcord-workspace:${ROBCORD_VERSION:-latest}
+    ports:
+      - "${WORKSPACE_PORT:-7610}:7610"
+    volumes:
+      - workspace_data:/data
+    environment:
+      WORKSPACE_ADMIN_PASSWORD: ${WORKSPACE_ADMIN_PASSWORD}
+      WORKSPACE_PORT: "7610"
+      WORKSPACE_DATA_DIR: /data
+      ZENTRALE_URL: ${ZENTRALE_URL}
+      LIVEKIT_URL: ${LIVEKIT_URL}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:7610/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  workspace_data:
